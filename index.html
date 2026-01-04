@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>SMART SWING – MANUAL SELECT</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{background:#0b1220;color:#e5e7eb;font-family:Arial;margin:0}
+header{padding:16px;background:#020617;border-bottom:1px solid #1e293b;text-align:center}
+button{background:#22c55e;border:none;padding:8px 14px;border-radius:6px;font-weight:bold;cursor:pointer}
+button.secondary{background:#334155}
+.container{padding:16px}
+.card{background:#020617;border:1px solid #1e293b;border-radius:8px;padding:12px;margin-bottom:12px}
+.long{border-left:4px solid #22c55e}
+.short{border-left:4px solid #ef4444}
+.small{font-size:12px;color:#94a3b8}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>🧠 SMART SWING – MANUAL MODE</h2>
+  <div class="small">Scan otomatis • Pilih manual</div><br>
+  <button onclick="scan()">START SCAN</button>
+  <button class="secondary" onclick="showSelected()">SHOW SELECTED</button>
+</header>
+
+<div class="container" id="list"></div>
+
+<script>
+const symbols = ["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","ADAUSDT","AVAXUSDT"];
+const API = "https://fapi.binance.com/fapi/v1/klines";
+let candidates = [];
+
+async function fetchKlines(symbol, tf, limit=200){
+  return fetch(`${API}?symbol=${symbol}&interval=${tf}&limit=${limit}`).then(r=>r.json());
+}
+
+function EMA(arr, p){
+  let k=2/(p+1), ema=arr[0];
+  return arr.map(v=>(ema=v*k+ema*(1-k)));
+}
+
+function trend(close, e50, e200){
+  if(e50>e200 && close>e50) return "BULL";
+  if(e50<e200 && close<e50) return "BEAR";
+  return null;
+}
+
+async function scan(){
+  document.getElementById("list").innerHTML="Scanning...";
+  candidates=[];
+
+  for(let s of symbols){
+    const h1=await fetchKlines(s,"1h");
+    const m15=await fetchKlines(s,"15m");
+
+    const c1=h1.map(x=>+x[4]);
+    const e50=EMA(c1,50).pop();
+    const e200=EMA(c1,200).pop();
+    const t=trend(c1.at(-1),e50,e200);
+    if(!t) continue;
+
+    const o=m15.map(x=>+x[1]);
+    const h=m15.map(x=>+x[2]);
+    const l=m15.map(x=>+x[3]);
+    const c=m15.map(x=>+x[4]);
+    const e20=EMA(c,20).pop();
+    const price=c.at(-1);
+
+    let side=null, sl,tp;
+    if(t==="BULL" && price<e20){
+      side="LONG";
+      sl=Math.min(...l.slice(-10));
+      tp=price+(price-sl)*2;
+    }
+    if(t==="BEAR" && price>e20){
+      side="SHORT";
+      sl=Math.max(...h.slice(-10));
+      tp=price-(sl-price)*2;
+    }
+    if(!side) continue;
+
+    candidates.push({s,side,price,sl,tp});
+  }
+
+  render();
+}
+
+function render(){
+  const el=document.getElementById("list");
+  el.innerHTML="";
+  candidates.forEach((c,i)=>{
+    el.innerHTML+=`
+      <div class="card ${c.side==="LONG"?"long":"short"}">
+        <input type="checkbox" id="chk${i}">
+        <b>${c.s} – ${c.side}</b><br>
+        Entry: ${c.price.toFixed(4)}<br>
+        SL: ${c.sl.toFixed(4)}<br>
+        TP: ${c.tp.toFixed(4)}
+      </div>`;
+  });
+}
+
+function showSelected(){
+  const el=document.getElementById("list");
+  el.innerHTML="";
+  candidates.forEach((c,i)=>{
+    if(document.getElementById("chk"+i)?.checked){
+      el.innerHTML+=`
+        <div class="card ${c.side==="LONG"?"long":"short"}">
+          <b>✅ ${c.s} – ${c.side}</b><br>
+          Entry: ${c.price.toFixed(4)}<br>
+          SL: ${c.sl.toFixed(4)}<br>
+          TP: ${c.tp.toFixed(4)}
+        </div>`;
+    }
+  });
+}
+</script>
+
+</body>
+</html>
